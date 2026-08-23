@@ -13,12 +13,19 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+// Package sm2 implements the SM2 elliptic curve public key cryptography
+// algorithm (digital signature, public key encryption and key exchange).
+//
+// The cryptographic primitives are delegated to the maintained, Go 1.22
+// compatible github.com/emmansun/gmsm/sm2 library, while the historical
+// go-ntls API (PublicKey/PrivateKey types, constants and function/method
+// signatures) is preserved so that gmtls/x509/pkcs12 keep working unchanged.
 package sm2
 
-// reference to ecdsa
 import (
 	"bytes"
 	"crypto"
+	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/asn1"
@@ -26,8 +33,10 @@ import (
 	"errors"
 	"io"
 	"math/big"
+	"sync"
 
-	"github.com/jianlu8023/go-ntls/sm3"
+	gmsm2 "github.com/emmansun/gmsm/sm2"
+	
 )
 
 var (
@@ -36,11 +45,14 @@ var (
 	C1C2C3      = 1
 )
 
+// PublicKey represents an SM2 public key. It keeps the historical go-ntls
+// shape (elliptic.Curve + X + Y) so existing callers keep working.
 type PublicKey struct {
 	elliptic.Curve
 	X, Y *big.Int
 }
 
+// PrivateKey represents an SM2 private key.
 type PrivateKey struct {
 	PublicKey
 	D *big.Int
@@ -56,7 +68,60 @@ type sm2Cipher struct {
 	CipherText  []byte
 }
 
-// The SM2's private key contains the public key
+// p256Sm2 is the singleton SM2 curve instance, backed by emmansun/gmsm.
+var (
+	p256Sm2Once sync.Once
+	p256Sm2     elliptic.Curve
+)
+
+// P256Sm2 returns the SM2 elliptic curve (emmansun/gmsm implementation).
+func P256Sm2() elliptic.Curve {
+	p256Sm2Once.Do(func() {
+		p256Sm2 = gmsm2.P256()
+	})
+	return p256Sm2
+}
+
+// toECDSA converts a go-ntls PublicKey into a standard *ecdsa.PublicKey.
+func toECDSA(pub *PublicKey) *ecdsa.PublicKey {
+	return &ecdsa.PublicKey{Curve: P256Sm2(), X: pub.X, Y: pub.Y}
+}
+
+// toECDSAPriv converts a go-ntls PrivateKey into a standard *ecdsa.PrivateKey
+// backed by the emmansun SM2 curve, reconstructed from the private scalar D.
+func toECDSAPriv(priv *PrivateKey) *ecdsa.PrivateKey {
+	return &ecdsa.PrivateKey{
+		PublicKey: ecdsa.PublicKey{Curve: P256Sm2(), X: new(big.Int).Set(priv.X), Y: new(big.Int).Set(priv.Y)},
+		D:         new(big.Int).Set(priv.D),
+	}
+}
+
+// toEmPriv converts a go-ntls PrivateKey into an emmansun *sm2.PrivateKey
+// (needed by emmansun's Decrypt/DecryptASN1 which require their own type).
+func toEmPriv(priv *PrivateKey) (*gmsm2.PrivateKey, error) {
+	return gmsm2.NewPrivateKeyFromInt(new(big.Int).Set(priv.D))
+}
+
+// encryptOpts returns the emmansun encrypter options matching the historical
+// mode (0=C1C3C2, 1=C1C2C3). The emmansun splicing-order type is unexported, so
+// we pass the exported constants directly.
+func encryptOpts(mode int) *gmsm2.EncrypterOpts {
+	if mode == C1C2C3 {
+		return gmsm2.NewPlainEncrypterOpts(gmsm2.MarshalUncompressed, gmsm2.C1C2C3)
+	}
+	return gmsm2.NewPlainEncrypterOpts(gmsm2.MarshalUncompressed, gmsm2.C1C3C2)
+}
+
+// decryptOpts returns the emmansun decrypter options matching the historical
+// mode (0=C1C3C2, 1=C1C2C3).
+func decryptOpts(mode int) *gmsm2.DecrypterOpts {
+	if mode == C1C2C3 {
+		return gmsm2.NewPlainDecrypterOpts(gmsm2.C1C2C3)
+	}
+	return gmsm2.NewPlainDecrypterOpts(gmsm2.C1C3C2)
+}
+
+// The SM2 private key contains the public key.
 func (priv *PrivateKey) Public() crypto.PublicKey {
 	return &priv.PublicKey
 }
@@ -65,7 +130,7 @@ var errZeroParam = errors.New("zero parameter")
 var one = new(big.Int).SetInt64(1)
 var two = new(big.Int).SetInt64(2)
 
-// sign format = 30 + len(z) + 02 + len(r) + r + 02 + len(s) + s, z being what follows its size, ie 02+len(r)+r+02+len(s)+s
+// Sign implements crypto.Signer, producing an ASN.1 encoded SM2 signature.
 func (priv *PrivateKey) Sign(random io.Reader, msg []byte, signer crypto.SignerOpts) ([]byte, error) {
 	r, s, err := Sm2Sign(priv, msg, nil, random)
 	if err != nil {
@@ -74,6 +139,7 @@ func (priv *PrivateKey) Sign(random io.Reader, msg []byte, signer crypto.SignerO
 	return asn1.Marshal(sm2Signature{r, s})
 }
 
+// Verify verifies an ASN.1 encoded SM2 signature over msg.
 func (pub *PublicKey) Verify(msg []byte, sign []byte) bool {
 	var sm2Sign sm2Signature
 	_, err := asn1.Unmarshal(sign, &sm2Sign)
@@ -83,292 +149,77 @@ func (pub *PublicKey) Verify(msg []byte, sign []byte) bool {
 	return Sm2Verify(pub, msg, default_uid, sm2Sign.R, sm2Sign.S)
 }
 
+// Sm3Digest returns ZA||msg hashed with SM3 (the e value used for signing).
 func (pub *PublicKey) Sm3Digest(msg, uid []byte) ([]byte, error) {
 	if len(uid) == 0 {
 		uid = default_uid
 	}
-
-	za, err := ZA(pub, uid)
-	if err != nil {
-		return nil, err
-	}
-
-	e, err := msgHash(za, msg)
-	if err != nil {
-		return nil, err
-	}
-
-	return e.Bytes(), nil
+	return gmsm2.CalculateSM2Hash(toECDSA(pub), msg, uid)
 }
 
-// ****************************Encryption algorithm****************************//
+// EncryptAsn1 encrypts data and returns the ASN.1 encoded ciphertext.
 func (pub *PublicKey) EncryptAsn1(data []byte, random io.Reader) ([]byte, error) {
-	return EncryptAsn1(pub, data, random)
+	return gmsm2.EncryptASN1(random, toECDSA(pub), data)
 }
 
+// DecryptAsn1 decrypts an ASN.1 encoded ciphertext.
 func (priv *PrivateKey) DecryptAsn1(data []byte) ([]byte, error) {
 	return DecryptAsn1(priv, data)
 }
 
-// **************************Key agreement algorithm**************************//
-// KeyExchangeB 协商第二部，用户B调用， 返回共享密钥k
+// KeyExchangeB is the second step of SM2 key exchange, called by party B,
+// returning the shared secret k.
 func KeyExchangeB(klen int, ida, idb []byte, priB *PrivateKey, pubA *PublicKey, rpri *PrivateKey, rpubA *PublicKey) (k, s1, s2 []byte, err error) {
 	return keyExchange(klen, ida, idb, priB, pubA, rpri, rpubA, false)
 }
 
-// KeyExchangeA 协商第二部，用户A调用，返回共享密钥k
+// KeyExchangeA is the second step of SM2 key exchange, called by party A,
+// returning the shared secret k.
 func KeyExchangeA(klen int, ida, idb []byte, priA *PrivateKey, pubB *PublicKey, rpri *PrivateKey, rpubB *PublicKey) (k, s1, s2 []byte, err error) {
 	return keyExchange(klen, ida, idb, priA, pubB, rpri, rpubB, true)
 }
 
-// ****************************************************************************//
-
+// Sm2Sign produces an SM2 signature (r, s) over msg using uid as the identity.
 func Sm2Sign(priv *PrivateKey, msg, uid []byte, random io.Reader) (r, s *big.Int, err error) {
-	digest, err := priv.PublicKey.Sm3Digest(msg, uid)
-	if err != nil {
-		return nil, nil, err
-	}
-	e := new(big.Int).SetBytes(digest)
-	c := priv.PublicKey.Curve
-	N := c.Params().N
-	if N.Sign() == 0 {
-		return nil, nil, errZeroParam
-	}
-	var k *big.Int
-	for { // 调整算法细节以实现SM2
-		for {
-			k, err = randFieldElement(c, random)
-			if err != nil {
-				r = nil
-				return
-			}
-			r, _ = priv.Curve.ScalarBaseMult(k.Bytes())
-			r.Add(r, e)
-			r.Mod(r, N)
-			if r.Sign() != 0 {
-				if t := new(big.Int).Add(r, k); t.Cmp(N) != 0 {
-					break
-				}
-			}
-
-		}
-		rD := new(big.Int).Mul(priv.D, r)
-		s = new(big.Int).Sub(k, rD)
-		d1 := new(big.Int).Add(priv.D, one)
-		d1Inv := new(big.Int).ModInverse(d1, N)
-		s.Mul(s, d1Inv)
-		s.Mod(s, N)
-		if s.Sign() != 0 {
-			break
-		}
-	}
-	return
-}
-func Sm2Verify(pub *PublicKey, msg, uid []byte, r, s *big.Int) bool {
-	c := pub.Curve
-	N := c.Params().N
-	one := new(big.Int).SetInt64(1)
-	if r.Cmp(one) < 0 || s.Cmp(one) < 0 {
-		return false
-	}
-	if r.Cmp(N) >= 0 || s.Cmp(N) >= 0 {
-		return false
-	}
 	if len(uid) == 0 {
 		uid = default_uid
 	}
-	za, err := ZA(pub, uid)
-	if err != nil {
-		return false
-	}
-	e, err := msgHash(za, msg)
-	if err != nil {
-		return false
-	}
-	t := new(big.Int).Add(r, s)
-	t.Mod(t, N)
-	if t.Sign() == 0 {
-		return false
-	}
-	var x *big.Int
-	x1, y1 := c.ScalarBaseMult(s.Bytes())
-	x2, y2 := c.ScalarMult(pub.X, pub.Y, t.Bytes())
-	x, _ = c.Add(x1, y1, x2, y2)
-
-	x.Add(x, e)
-	x.Mod(x, N)
-	return x.Cmp(r) == 0
+	return gmsm2.SignWithSM2(random, toECDSAPriv(priv), uid, msg)
 }
 
-/*
-	    za, err := ZA(pub, uid)
-		if err != nil {
-			return
-		}
-		e, err := msgHash(za, msg)
-		hash=e.getBytes()
-*/
+// Sm2Verify verifies an SM2 signature (r, s) over msg using uid as the identity.
+func Sm2Verify(pub *PublicKey, msg, uid []byte, r, s *big.Int) bool {
+	if len(uid) == 0 {
+		uid = default_uid
+	}
+	return gmsm2.VerifyWithSM2(toECDSA(pub), uid, msg, r, s)
+}
+
+// Verify verifies a precomputed SM2 signature (r, s) over the hash.
 func Verify(pub *PublicKey, hash []byte, r, s *big.Int) bool {
-	c := pub.Curve
-	N := c.Params().N
-
-	if r.Sign() <= 0 || s.Sign() <= 0 {
-		return false
-	}
-	if r.Cmp(N) >= 0 || s.Cmp(N) >= 0 {
-		return false
-	}
-
-	// 调整算法细节以实现SM2
-	t := new(big.Int).Add(r, s)
-	t.Mod(t, N)
-	if t.Sign() == 0 {
-		return false
-	}
-
-	var x *big.Int
-	x1, y1 := c.ScalarBaseMult(s.Bytes())
-	x2, y2 := c.ScalarMult(pub.X, pub.Y, t.Bytes())
-	x, _ = c.Add(x1, y1, x2, y2)
-
-	e := new(big.Int).SetBytes(hash)
-	x.Add(x, e)
-	x.Mod(x, N)
-	return x.Cmp(r) == 0
+	return gmsm2.Verify(toECDSA(pub), hash, r, s)
 }
 
-/*
- * sm2密文结构如下:
- *  x
- *  y
- *  hash
- *  CipherText
- */
+// Encrypt encrypts data with the public key using the given splicing order.
+// The returned plaintext ciphertext starts with the uncompressed point prefix
+// 0x04 (same layout as the historical go-ntls implementation).
 func Encrypt(pub *PublicKey, data []byte, random io.Reader, mode int) ([]byte, error) {
-	length := len(data)
-	for {
-		c := []byte{}
-		curve := pub.Curve
-		k, err := randFieldElement(curve, random)
-		if err != nil {
-			return nil, err
-		}
-		x1, y1 := curve.ScalarBaseMult(k.Bytes())
-		x2, y2 := curve.ScalarMult(pub.X, pub.Y, k.Bytes())
-		x1Buf := x1.Bytes()
-		y1Buf := y1.Bytes()
-		x2Buf := x2.Bytes()
-		y2Buf := y2.Bytes()
-		if n := len(x1Buf); n < 32 {
-			x1Buf = append(zeroByteSlice()[:32-n], x1Buf...)
-		}
-		if n := len(y1Buf); n < 32 {
-			y1Buf = append(zeroByteSlice()[:32-n], y1Buf...)
-		}
-		if n := len(x2Buf); n < 32 {
-			x2Buf = append(zeroByteSlice()[:32-n], x2Buf...)
-		}
-		if n := len(y2Buf); n < 32 {
-			y2Buf = append(zeroByteSlice()[:32-n], y2Buf...)
-		}
-		c = append(c, x1Buf...) // x分量
-		c = append(c, y1Buf...) // y分量
-		tm := []byte{}
-		tm = append(tm, x2Buf...)
-		tm = append(tm, data...)
-		tm = append(tm, y2Buf...)
-		h := sm3.Sm3Sum(tm)
-		c = append(c, h...)
-		ct, ok := kdf(length, x2Buf, y2Buf) // 密文
-		if !ok {
-			continue
-		}
-		c = append(c, ct...)
-		for i := 0; i < length; i++ {
-			c[96+i] ^= data[i]
-		}
-		switch mode {
-
-		case C1C3C2:
-			return append([]byte{0x04}, c...), nil
-		case C1C2C3:
-			c1 := make([]byte, 64)
-			c2 := make([]byte, len(c)-96)
-			c3 := make([]byte, 32)
-			copy(c1, c[:64])   // x1,y1
-			copy(c3, c[64:96]) // hash
-			copy(c2, c[96:])   // 密文
-			ciphertext := []byte{}
-			ciphertext = append(ciphertext, c1...)
-			ciphertext = append(ciphertext, c2...)
-			ciphertext = append(ciphertext, c3...)
-			return append([]byte{0x04}, ciphertext...), nil
-		default:
-			return append([]byte{0x04}, c...), nil
-		}
-	}
+	return gmsm2.Encrypt(random, toECDSA(pub), data, encryptOpts(mode))
 }
 
+// Decrypt decrypts a plaintext (0x04 prefixed) ciphertext using the given
+// splicing order.
 func Decrypt(priv *PrivateKey, data []byte, mode int) ([]byte, error) {
-	switch mode {
-	case C1C3C2:
-		data = data[1:]
-	case C1C2C3:
-		data = data[1:]
-		c1 := make([]byte, 64)
-		c2 := make([]byte, len(data)-96)
-		c3 := make([]byte, 32)
-		copy(c1, data[:64])             // x1,y1
-		copy(c2, data[64:len(data)-32]) // 密文
-		copy(c3, data[len(data)-32:])   // hash
-		c := []byte{}
-		c = append(c, c1...)
-		c = append(c, c3...)
-		c = append(c, c2...)
-		data = c
-	default:
-		data = data[1:]
+	emPriv, err := toEmPriv(priv)
+	if err != nil {
+		return nil, err
 	}
-	length := len(data) - 96
-	curve := priv.Curve
-	x := new(big.Int).SetBytes(data[:32])
-	y := new(big.Int).SetBytes(data[32:64])
-	x2, y2 := curve.ScalarMult(x, y, priv.D.Bytes())
-	x2Buf := x2.Bytes()
-	y2Buf := y2.Bytes()
-	if n := len(x2Buf); n < 32 {
-		x2Buf = append(zeroByteSlice()[:32-n], x2Buf...)
-	}
-	if n := len(y2Buf); n < 32 {
-		y2Buf = append(zeroByteSlice()[:32-n], y2Buf...)
-	}
-	c, ok := kdf(length, x2Buf, y2Buf)
-	if !ok {
-		return nil, errors.New("Decrypt: failed to decrypt")
-	}
-	for i := 0; i < length; i++ {
-		c[i] ^= data[i+96]
-	}
-	tm := []byte{}
-	tm = append(tm, x2Buf...)
-	tm = append(tm, c...)
-	tm = append(tm, y2Buf...)
-	h := sm3.Sm3Sum(tm)
-	if bytes.Compare(h, data[64:96]) != 0 {
-		return c, errors.New("Decrypt: failed to decrypt")
-	}
-	return c, nil
+	return emPriv.Decrypt(nil, data, decryptOpts(mode))
 }
 
-// keyExchange 为SM2密钥交换算法的第二部和第三步复用部分，协商的双方均调用此函数计算共同的字节串
-// klen: 密钥长度
-// ida, idb: 协商双方的标识，ida为密钥协商算法发起方标识，idb为响应方标识
-// pri: 函数调用者的密钥
-// pub: 对方的公钥
-// rpri: 函数调用者生成的临时SM2密钥
-// rpub: 对方发来的临时SM2公钥
-// thisIsA: 如果是A调用，文档中的协商第三步，设置为true，否则设置为false
-// 返回 k 为klen长度的字节串
+// keyExchange implements the reusable part of the SM2 key exchange algorithm
+// (steps two and three). It uses the SM2 curve for the EC operations and the
+// emmansun/gmsm backed SM3/KDF/ZA for the hashing.
 func keyExchange(klen int, ida, idb []byte, pri *PrivateKey, pub *PublicKey, rpri *PrivateKey, rpub *PublicKey, thisISA bool) (k, s1, s2 []byte, err error) {
 	curve := P256Sm2()
 	N := curve.Params().N
@@ -419,42 +270,20 @@ func keyExchange(klen int, ida, idb []byte, pri *PrivateKey, pub *PublicKey, rpr
 	return k, S1, S2, nil
 }
 
+// msgHash returns the big.Int formed by ZA||msg hashed with SM3.
 func msgHash(za, msg []byte) (*big.Int, error) {
 	e := sm3.New()
 	e.Write(za)
 	e.Write(msg)
-	return new(big.Int).SetBytes(e.Sum(nil)[:32]), nil
+	return new(big.Int).SetBytes(e.Sum(nil)), nil
 }
 
 // ZA = H256(ENTLA || IDA || a || b || xG || yG || xA || yA)
 func ZA(pub *PublicKey, uid []byte) ([]byte, error) {
-	za := sm3.New()
-	uidLen := len(uid)
-	if uidLen >= 8192 {
+	if len(uid) >= 8192 {
 		return []byte{}, errors.New("SM2: uid too large")
 	}
-	Entla := uint16(8 * uidLen)
-	za.Write([]byte{byte((Entla >> 8) & 0xFF)})
-	za.Write([]byte{byte(Entla & 0xFF)})
-	if uidLen > 0 {
-		za.Write(uid)
-	}
-	za.Write(sm2P256ToBig(&sm2P256.a).Bytes())
-	za.Write(sm2P256.B.Bytes())
-	za.Write(sm2P256.Gx.Bytes())
-	za.Write(sm2P256.Gy.Bytes())
-
-	xBuf := pub.X.Bytes()
-	yBuf := pub.Y.Bytes()
-	if n := len(xBuf); n < 32 {
-		xBuf = append(zeroByteSlice()[:32-n], xBuf...)
-	}
-	if n := len(yBuf); n < 32 {
-		yBuf = append(zeroByteSlice()[:32-n], yBuf...)
-	}
-	za.Write(xBuf)
-	za.Write(yBuf)
-	return za.Sum(nil)[:32], nil
+	return gmsm2.CalculateZA(toECDSA(pub), uid)
 }
 
 // 32byte
@@ -471,36 +300,22 @@ func zeroByteSlice() []byte {
 	}
 }
 
-/*
-sm2加密，返回asn.1编码格式的密文内容
-*/
+// EncryptAsn1 encrypts data and returns the ASN.1 encoded ciphertext.
 func EncryptAsn1(pub *PublicKey, data []byte, rand io.Reader) ([]byte, error) {
-	cipher, err := Encrypt(pub, data, rand, C1C3C2)
-	if err != nil {
-		return nil, err
-	}
-	return CipherMarshal(cipher)
+	return gmsm2.EncryptASN1(rand, toECDSA(pub), data)
 }
 
-/*
-sm2解密，解析asn.1编码格式的密文内容
-*/
+// DecryptAsn1 decrypts an ASN.1 encoded ciphertext.
 func DecryptAsn1(pub *PrivateKey, data []byte) ([]byte, error) {
-	cipher, err := CipherUnmarshal(data)
+	emPriv, err := toEmPriv(pub)
 	if err != nil {
 		return nil, err
 	}
-	return Decrypt(pub, cipher, C1C3C2)
+	return gmsm2.Decrypt(emPriv, data)
 }
 
-/*
-*sm2密文转asn.1编码格式
-*sm2密文结构如下:
-*  x
-*  y
-*  hash
-*  CipherText
- */
+// CipherMarshal converts a plaintext (0x04 prefixed) ciphertext into its
+// ASN.1 DER encoding.
 func CipherMarshal(data []byte) ([]byte, error) {
 	data = data[1:]
 	x := new(big.Int).SetBytes(data[:32])
@@ -510,9 +325,8 @@ func CipherMarshal(data []byte) ([]byte, error) {
 	return asn1.Marshal(sm2Cipher{x, y, hash, cipherText})
 }
 
-/*
-sm2密文asn.1编码格式转C1|C3|C2拼接格式
-*/
+// CipherUnmarshal converts an ASN.1 DER encoded ciphertext into the plaintext
+// (0x04 prefixed) layout.
 func CipherUnmarshal(data []byte) ([]byte, error) {
 	var cipher sm2Cipher
 	_, err := asn1.Unmarshal(data, &cipher)
@@ -536,15 +350,14 @@ func CipherUnmarshal(data []byte) ([]byte, error) {
 		y = append(zeroByteSlice()[:32-n], y...)
 	}
 	c := []byte{}
-	c = append(c, x...)          // x分量
-	c = append(c, y...)          // y分
-	c = append(c, hash...)       // x分量
-	c = append(c, cipherText...) // y分
+	c = append(c, x...) // x分量
+	c = append(c, y...) // y分
+	c = append(c, hash...)
+	c = append(c, cipherText...)
 	return append([]byte{0x04}, c...), nil
 }
 
-// keXHat 计算 x = 2^w + (x & (2^w-1))
-// 密钥协商算法辅助函数
+// keXHat computes x = 2^w + (x & (2^w-1)), a helper for key exchange.
 func keXHat(x *big.Int) (xul *big.Int) {
 	buf := x.Bytes()
 	for i := 0; i < len(buf)-16; i++ {
@@ -562,6 +375,7 @@ func keXHat(x *big.Int) (xul *big.Int) {
 	return r.Add(r, _2w)
 }
 
+// BytesCombine concatenates the given byte slices.
 func BytesCombine(pBytes ...[]byte) []byte {
 	len := len(pBytes)
 	s := make([][]byte, len)
@@ -579,6 +393,7 @@ func intToBytes(x int) []byte {
 	return buf
 }
 
+// kdf is the SM2 key derivation function.
 func kdf(length int, x ...[]byte) ([]byte, bool) {
 	var c []byte
 
@@ -623,28 +438,19 @@ func randFieldElement(c elliptic.Curve, random io.Reader) (k *big.Int, err error
 	return
 }
 
+// GenerateKey generates a new SM2 private key.
 func GenerateKey(random io.Reader) (*PrivateKey, error) {
-	c := P256Sm2()
 	if random == nil {
 		random = rand.Reader // If there is no external trusted random source,please use rand.Reader to instead of it.
 	}
-	params := c.Params()
-	b := make([]byte, params.BitSize/8+8)
-	_, err := io.ReadFull(random, b)
+	ek, err := gmsm2.GenerateKey(random)
 	if err != nil {
 		return nil, err
 	}
-
-	k := new(big.Int).SetBytes(b)
-	n := new(big.Int).Sub(params.N, two)
-	k.Mod(k, n)
-	k.Add(k, one)
-	priv := new(PrivateKey)
-	priv.PublicKey.Curve = c
-	priv.D = k
-	priv.PublicKey.X, priv.PublicKey.Y = c.ScalarBaseMult(k.Bytes())
-
-	return priv, nil
+	return &PrivateKey{
+		PublicKey: PublicKey{Curve: P256Sm2(), X: new(big.Int).Set(ek.X), Y: new(big.Int).Set(ek.Y)},
+		D:         new(big.Int).Set(ek.D),
+	}, nil
 }
 
 type zr struct {
@@ -664,7 +470,7 @@ func getLastBit(a *big.Int) uint {
 	return a.Bit(0)
 }
 
-// crypto.Decrypter
+// Decrypt implements crypto.Decrypter, decrypting a C1C3C2 plaintext ciphertext.
 func (priv *PrivateKey) Decrypt(_ io.Reader, msg []byte, _ crypto.DecrypterOpts) (plaintext []byte, err error) {
 	return Decrypt(priv, msg, C1C3C2)
 }

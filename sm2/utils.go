@@ -5,31 +5,52 @@ import (
 	"math/big"
 )
 
+// Decompress recovers a PublicKey from its compressed representation
+// (prefix byte = 0x02/0x03 with the least significant bit of Y, followed by
+// the X coordinate). The SM2 domain parameters are hardcoded because the
+// emmansun curve's Params() does not expose the field a.
+var (
+	sm2P, _ = new(big.Int).SetString("FFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFF", 16)
+	sm2A, _ = new(big.Int).SetString("FFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFC", 16)
+	sm2B, _ = new(big.Int).SetString("28E9FA9E9D9F5E344D5A9E4BCF6509A7F39789F515AB8F92DDBCBD414D940E93", 16)
+)
+
 func Decompress(a []byte) *PublicKey {
-	var aa, xx, xx3 sm2P256FieldElement
-
-	P256Sm2()
+	if len(a) < 1 {
+		return nil
+	}
 	x := new(big.Int).SetBytes(a[1:])
-	curve := sm2P256
-	sm2P256FromBig(&xx, x)
-	sm2P256Square(&xx3, &xx)       // x3 = x ^ 2
-	sm2P256Mul(&xx3, &xx3, &xx)    // x3 = x ^ 2 * x
-	sm2P256Mul(&aa, &curve.a, &xx) // a = a * x
-	sm2P256Add(&xx3, &xx3, &aa)
-	sm2P256Add(&xx3, &xx3, &curve.b)
 
-	y2 := sm2P256ToBig(&xx3)
-	y := new(big.Int).ModSqrt(y2, sm2P256.P)
-	if getLastBit(y) != uint(a[0]) {
-		y.Sub(sm2P256.P, y)
+	// y^2 = x^3 + a*x + b (mod p)
+	x3 := new(big.Int).Exp(x, big.NewInt(3), sm2P)
+	ax := new(big.Int).Mul(sm2A, x)
+	ax.Mod(ax, sm2P)
+	y2 := new(big.Int).Add(x3, ax)
+	y2.Add(y2, sm2B)
+	y2.Mod(y2, sm2P)
+
+	y := new(big.Int).ModSqrt(y2, sm2P)
+	if y == nil {
+		return nil
+	}
+	// a[0] is 0x02 (Y even) or 0x03 (Y odd); y was computed as the principal
+	// square root, so flip it to the correct branch if needed.
+	if byte(y.Bit(0)) != (a[0] & 0x01) {
+		y.Sub(sm2P, y)
+	}
+	curve := P256Sm2()
+	if !curve.IsOnCurve(x, y) {
+		return nil
 	}
 	return &PublicKey{
-		Curve: P256Sm2(),
+		Curve: curve,
 		X:     x,
 		Y:     y,
 	}
 }
 
+// Compress returns the compressed representation of a PublicKey
+// (prefix byte = least significant bit of Y, followed by the X coordinate).
 func Compress(a *PublicKey) []byte {
 	buf := []byte{}
 	yp := getLastBit(a.Y)
@@ -41,10 +62,12 @@ func Compress(a *PublicKey) []byte {
 	return buf
 }
 
+// SignDigitToSignData marshals (r, s) into an ASN.1 SM2 signature.
 func SignDigitToSignData(r, s *big.Int) ([]byte, error) {
 	return asn1.Marshal(sm2Signature{r, s})
 }
 
+// SignDataToSignDigit unmarshals an ASN.1 SM2 signature into (r, s).
 func SignDataToSignDigit(sign []byte) (*big.Int, *big.Int, error) {
 	var sm2Sign sm2Signature
 
