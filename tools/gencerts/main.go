@@ -20,13 +20,12 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	gmsm2 "github.com/jianlu8023/go-ntls/sm2"
+	gmx509 "github.com/jianlu8023/go-ntls/x509"
 	"math/big"
 	"os"
 	"path/filepath"
 	"time"
-
-	gmsm2 "github.com/jianlu8023/go-ntls/sm2"
-	
 )
 
 func must(err error) {
