@@ -1,4 +1,4 @@
-module github.com/tjfoc/gmsm
+module github.com/jianlu8023/go-ntls
 
 go 1.14
 

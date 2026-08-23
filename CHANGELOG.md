@@ -1,15 +1,18 @@
 ## 更新日志
+
 ### 2.0 更新（June 9，2021）
+
 - [FIX] SM2公钥压缩格式前缀修改
-- [FIX]]国密tls部分bug修改  
+- [FIX]]国密tls部分bug修改
 - [FIX]]SM4_gcm模式bug修改
 - [New] 公私钥16进制格式导入导出
 - [New] SM4加密可设置IV值
 - [New] 国密tls与非国密自适应实现
- 
 
 ### 1.4 更新（Sep 15，2020）
+
 **破坏性更新**
+
 - [FIX] SM2 生成私钥、签名及加密方法加入随机数，可使用外部随机数。
 - [FIX] 公私钥及证书从pem格式[]byte数据中导入导出，不再从pem格式File文件导入导出。
 - [FIX] SM2证书相关实现代码单独移至X509包中。
@@ -26,15 +29,17 @@
 **破坏性更新，证书与之前版本不兼容**
 
 ### 1.1.1更新
-- 新增以下函数支持用户其他信息<br>
-    SignDigitToSignData 将签名所得的大数r和s转换为签名的格式<br>
-    Sm2Sign     支持用户信息的签名<br>
-    Sm2Verify   支持用户信息的验签<br>
 
+- 新增以下函数支持用户其他信息<br>
+  SignDigitToSignData 将签名所得的大数r和s转换为签名的格式<br>
+  Sm2Sign 支持用户信息的签名<br>
+  Sm2Verify 支持用户信息的验签<br>
 
 ### 1.1.0更新:
+
 - 改进新能，具体提升如下
-&emsp;注:本次优化并不彻底，只是第一次尝试优化，后续有时间还会继续优化
+  &emsp;注:本次优化并不彻底，只是第一次尝试优化，后续有时间还会继续优化
+
 ```
     old:
         generate key:
@@ -61,23 +66,24 @@
 ```
 
 ### 1.0.1 更新:
+
 - 添加全局的sbox改进sm4效率(by https://github.com/QwertyJack)
 
-
 ### 1.0 更新:
+
 - 添加以下oid<br>
-    SM3WithSM2 1.2.156.10197.1.501<br>
-    SHA1WithSM2 1.2.156.10197.1.502<br>
-    SHA256WithSM2 1.2.156.10197.1.503<br>
+  SM3WithSM2 1.2.156.10197.1.501<br>
+  SHA1WithSM2 1.2.156.10197.1.502<br>
+  SHA256WithSM2 1.2.156.10197.1.503<br>
 
 - x509生成的证书如今可以使用SM3作为hash算法
 
 - 引入了以下hash算法
-    RIPEMD160<br>
-    SHA3_256<br>
-    SHA3_384<br>
-    SHA3_512<br>
-    SHA3_SM3<br>
+  RIPEMD160<br>
+  SHA3_256<br>
+  SHA3_384<br>
+  SHA3_512<br>
+  SHA3_SM3<br>
   用户需要自己安装golang.org/x/crypto
 
 

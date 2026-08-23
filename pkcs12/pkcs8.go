@@ -13,7 +13,7 @@ import (
 	"encoding/asn1"
 	"errors"
 	"fmt"
-	"github.com/tjfoc/gmsm/sm2"
+	"github.com/jianlu8023/go-ntls/sm2"
 	"math/big"
 )
 

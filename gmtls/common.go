@@ -28,7 +28,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/x509"
 )
 
 const (
@@ -354,7 +354,7 @@ const (
 // modified. A Config may be reused; the tls package will also not
 // modify it.
 type Config struct {
-	//if not nil, will support GMT0024
+	// if not nil, will support GMT0024
 	GMSupport *GMSupport
 
 	// Rand provides the source of entropy for nonces and RSA blinding.

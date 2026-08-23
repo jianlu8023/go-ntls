@@ -20,8 +20,8 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
-	"github.com/tjfoc/gmsm/sm2"
-	x "github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/sm2"
+	x "github.com/jianlu8023/go-ntls/x509"
 	"io/ioutil"
 )
 

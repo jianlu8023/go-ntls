@@ -27,7 +27,7 @@ import (
 	"io"
 	"math/big"
 
-	"github.com/tjfoc/gmsm/sm3"
+	"github.com/jianlu8023/go-ntls/sm3"
 )
 
 var (
@@ -121,7 +121,7 @@ func KeyExchangeA(klen int, ida, idb []byte, priA *PrivateKey, pubB *PublicKey, 
 	return keyExchange(klen, ida, idb, priA, pubB, rpri, rpubB, true)
 }
 
-//****************************************************************************//
+// ****************************************************************************//
 
 func Sm2Sign(priv *PrivateKey, msg, uid []byte, random io.Reader) (r, s *big.Int, err error) {
 	digest, err := priv.PublicKey.Sm3Digest(msg, uid)
@@ -295,9 +295,9 @@ func Encrypt(pub *PublicKey, data []byte, random io.Reader, mode int) ([]byte, e
 			c1 := make([]byte, 64)
 			c2 := make([]byte, len(c)-96)
 			c3 := make([]byte, 32)
-			copy(c1, c[:64])   //x1,y1
-			copy(c3, c[64:96]) //hash
-			copy(c2, c[96:])   //密文
+			copy(c1, c[:64])   // x1,y1
+			copy(c3, c[64:96]) // hash
+			copy(c2, c[96:])   // 密文
 			ciphertext := []byte{}
 			ciphertext = append(ciphertext, c1...)
 			ciphertext = append(ciphertext, c2...)
@@ -318,9 +318,9 @@ func Decrypt(priv *PrivateKey, data []byte, mode int) ([]byte, error) {
 		c1 := make([]byte, 64)
 		c2 := make([]byte, len(data)-96)
 		c3 := make([]byte, 32)
-		copy(c1, data[:64])             //x1,y1
-		copy(c2, data[64:len(data)-32]) //密文
-		copy(c3, data[len(data)-32:])   //hash
+		copy(c1, data[:64])             // x1,y1
+		copy(c2, data[64:len(data)-32]) // 密文
+		copy(c3, data[len(data)-32:])   // hash
 		c := []byte{}
 		c = append(c, c1...)
 		c = append(c, c3...)
@@ -608,7 +608,7 @@ func kdf(length int, x ...[]byte) ([]byte, bool) {
 
 func randFieldElement(c elliptic.Curve, random io.Reader) (k *big.Int, err error) {
 	if random == nil {
-		random = rand.Reader //If there is no external trusted random source,please use rand.Reader to instead of it.
+		random = rand.Reader // If there is no external trusted random source,please use rand.Reader to instead of it.
 	}
 	params := c.Params()
 	b := make([]byte, params.BitSize/8+8)
@@ -626,7 +626,7 @@ func randFieldElement(c elliptic.Curve, random io.Reader) (k *big.Int, err error
 func GenerateKey(random io.Reader) (*PrivateKey, error) {
 	c := P256Sm2()
 	if random == nil {
-		random = rand.Reader //If there is no external trusted random source,please use rand.Reader to instead of it.
+		random = rand.Reader // If there is no external trusted random source,please use rand.Reader to instead of it.
 	}
 	params := c.Params()
 	b := make([]byte, params.BitSize/8+8)

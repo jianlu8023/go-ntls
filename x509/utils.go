@@ -12,7 +12,7 @@ import (
 	"errors"
 	"math/big"
 
-	"github.com/tjfoc/gmsm/sm2"
+	"github.com/jianlu8023/go-ntls/sm2"
 )
 
 func ReadPrivateKeyFromPem(privateKeyPem []byte, pwd []byte) (*sm2.PrivateKey, error) {
@@ -27,7 +27,7 @@ func ReadPrivateKeyFromPem(privateKeyPem []byte, pwd []byte) (*sm2.PrivateKey, e
 
 func WritePrivateKeyToPem(key *sm2.PrivateKey, pwd []byte) ([]byte, error) {
 	var block *pem.Block
-	der, err := MarshalSm2PrivateKey(key, pwd) //Convert private key to DER format
+	der, err := MarshalSm2PrivateKey(key, pwd) // Convert private key to DER format
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func ReadPublicKeyFromPem(publicKeyPem []byte) (*sm2.PublicKey, error) {
 }
 
 func WritePublicKeyToPem(key *sm2.PublicKey) ([]byte, error) {
-	der, err := MarshalSm2PublicKey(key) //Convert publick key to DER format
+	der, err := MarshalSm2PublicKey(key) // Convert publick key to DER format
 	if err != nil {
 		return nil, err
 	}

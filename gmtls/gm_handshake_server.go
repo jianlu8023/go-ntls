@@ -17,8 +17,8 @@ import (
 	"io"
 	"sync/atomic"
 
-	"github.com/tjfoc/gmsm/sm2"
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/sm2"
+	"github.com/jianlu8023/go-ntls/x509"
 )
 
 // serverHandshakeStateGM contains details of a server handshake in progress.
@@ -145,9 +145,9 @@ func (hs *serverHandshakeStateGM) readClientHello() (isResume bool, err error) {
 
 	hs.hello = new(serverHelloMsg)
 
-	//supportedCurve := false
+	// supportedCurve := false
 	//	preferredCurves := c.config.curvePreferences()
-	//Curves:
+	// Curves:
 	//	for _, curve := range hs.clientHello.supportedCurves {
 	//		for _, supported := range preferredCurves {
 	//			if supported == curve {
@@ -222,10 +222,10 @@ func (hs *serverHandshakeStateGM) readClientHello() (isResume bool, err error) {
 	}
 	// GMT0024
 	// mod by syl just for test change two certs into one cert
-	//if len(hs.cert.Certificate) < 2 {
+	// if len(hs.cert.Certificate) < 2 {
 	//	c.sendAlert(alertInternalError)
 	//	return false, fmt.Errorf("tls: amount of server certificates must be greater than 2, which will sign and encipher respectively")
-	//}
+	// }
 	if len(hs.cert.Certificate) < 1 {
 		c.sendAlert(alertInternalError)
 		return false, fmt.Errorf("tls: amount of server certificates must be greater than 0")
@@ -407,10 +407,10 @@ func (hs *serverHandshakeStateGM) doFullHandshake() error {
 			byte(certTypeRSASign),
 			byte(certTypeECDSASign),
 		}
-		//if c.vers >= VersionTLS12 {
+		// if c.vers >= VersionTLS12 {
 		//	certReq.hasSignatureAndHash = true
 		//	certReq.supportedSignatureAlgorithms = supportedSignatureAlgorithms
-		//}
+		// }
 
 		// An empty list of certificateAuthorities signals to
 		// the client that it may send any certificate in response

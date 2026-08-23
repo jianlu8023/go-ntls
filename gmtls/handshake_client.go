@@ -29,7 +29,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/x509"
 )
 
 type clientHandshakeState struct {

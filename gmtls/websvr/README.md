@@ -12,7 +12,6 @@
 
 ![autoswitchlogic](./img/autoswitchlogic.png)
 
-
 通过配置`gmtls.Config` 对象提供自动切换相关的配置，创建`gmtls.Conn`。
 
 在对`gmtls.Conn`的`Read/Wirte`时将会触发握手行为`HandShake`。
@@ -35,9 +34,8 @@
     - 读取来自于客户端的ClientHello 消息。
     - 分析处理ClientHello，根据客户端协议版本。
     - 根据协议版本，选择使用具体握手方式：
-      - GMSSL: 创建上下文`serverHandshakeStateGM`，进入GMSSL握手流程。
-      - TLS: 创建上下文`serverHandshakeState`，进入TLS握手流程。
-
+        - GMSSL: 创建上下文`serverHandshakeStateGM`，进入GMSSL握手流程。
+        - TLS: 创建上下文`serverHandshakeState`，进入TLS握手流程。
 
 在GMSSL/TLS模式的服务端运行过程中，如何根据客户端版本选择需要使用的证书以及密钥？
 
@@ -81,13 +79,12 @@ func main() {
 }	
 ```
 
-
 详细服务端的配置流程如下：
 
 1. 准备：
-   - SM2签名密钥对、证书：`sigCert`
-   - SM2加密密钥对、证书：`encCert`
-   - RSA/ECC加密密钥对、证书：`rsaKeypair`
+    - SM2签名密钥对、证书：`sigCert`
+    - SM2加密密钥对、证书：`encCert`
+    - RSA/ECC加密密钥对、证书：`rsaKeypair`
 2. 创建一个实现`gmtls.Config#GetCertificate`方法签名的方法，方法需要根据支持的签名类型：
     - 含有GMSSL版本：返回SM2签名证书密钥对(`sigCert`)。
     - 不含有GMSSL版本：返回RSA签名证书密钥对(`rsaKeypair`)。
@@ -127,7 +124,6 @@ config := &gmtls.Config{
 
 > 更多细节请参考： [HTTP over GMTLS/TLS Server Demo](./websvr.go)
 
-
 ## 双向身份认证
 
 服务端开启双向身份认证，需要配置而外参数`ClientAuth`。
@@ -145,7 +141,7 @@ config.ClientAuth = gmtls.RequireAndVerifyClientCert
 ```
 
 > 更多细节请参考：
-> 
+>
 > - [自适应Web服务端 Demo websvr.go #loadAutoSwitchConfigClientAuth](./websvr.go)
 
 

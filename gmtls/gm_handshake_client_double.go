@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	"github.com/tjfoc/gmsm/sm2"
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/sm2"
+	"github.com/jianlu8023/go-ntls/x509"
 )
 
 type clientHandshakeStateGM struct {
@@ -39,6 +39,13 @@ func makeClientHelloGM(config *Config) (*clientHelloMsg, error) {
 		vers:               config.GMSupport.GetVersion(),
 		compressionMethods: []uint8{compressionNone},
 		random:             make([]byte, 32),
+		// gmhttp2 vendor patch: the upstream makeClientHelloGM omitted the
+		// SNI / NPN / ALPN fields, so GMSSL client hellos never carried an
+		// ALPN extension. Mirror the standard handshake_client.go
+		// makeClientHello so ALPN ("h2") and SNI are negotiated natively.
+		serverName:    hostnameInSNI(config.ServerName),
+		nextProtoNeg:  len(config.NextProtos) > 0,
+		alpnProtocols: config.NextProtos,
 	}
 	possibleCipherSuites := getCipherSuites(config)
 	hello.cipherSuites = make([]uint16, 0, len(possibleCipherSuites))
@@ -206,8 +213,8 @@ func (hs *clientHandshakeStateGM) doFullHandshake() error {
 				return fmt.Errorf("tls: pubkey type of cert is error, expect sm2.publicKey")
 			}
 
-			//cert[0] is for signature while cert[1] is for encipher, refer to  GMT0024
-			//check key usage
+			// cert[0] is for signature while cert[1] is for encipher, refer to  GMT0024
+			// check key usage
 			switch i {
 			case 0:
 				if cert.KeyUsage == 0 || (cert.KeyUsage&(x509.KeyUsageDigitalSignature|cert.KeyUsage&x509.KeyUsageContentCommitment)) == 0 {
@@ -578,18 +585,18 @@ func (hs *clientHandshakeStateGM) sendFinished(out []byte) error {
 	return nil
 }
 
-//// tls11SignatureSchemes contains the signature schemes that we synthesise for
-//// a TLS <= 1.1 connection, based on the supported certificate types.
-//var tls11SignatureSchemes = []SignatureScheme{ECDSAWithP256AndSHA256, ECDSAWithP384AndSHA384, ECDSAWithP521AndSHA512, PKCS1WithSHA256, PKCS1WithSHA384, PKCS1WithSHA512, PKCS1WithSHA1}
+// // tls11SignatureSchemes contains the signature schemes that we synthesise for
+// // a TLS <= 1.1 connection, based on the supported certificate types.
+// var tls11SignatureSchemes = []SignatureScheme{ECDSAWithP256AndSHA256, ECDSAWithP384AndSHA384, ECDSAWithP521AndSHA512, PKCS1WithSHA256, PKCS1WithSHA384, PKCS1WithSHA512, PKCS1WithSHA1}
 //
-//const (
+// const (
 //	// tls11SignatureSchemesNumECDSA is the number of initial elements of
 //	// tls11SignatureSchemes that use ECDSA.
 //	tls11SignatureSchemesNumECDSA = 3
 //	// tls11SignatureSchemesNumRSA is the number of trailing elements of
 //	// tls11SignatureSchemes that use RSA.
 //	tls11SignatureSchemesNumRSA = 4
-//)
+// )
 
 func (hs *clientHandshakeStateGM) getCertificate(certReq *certificateRequestMsgGM) (*Certificate, error) {
 	c := hs.c

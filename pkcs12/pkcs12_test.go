@@ -11,8 +11,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/tjfoc/gmsm/sm2"
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/sm2"
+	"github.com/jianlu8023/go-ntls/x509"
 )
 
 func Test_P12Encrypt(t *testing.T) {
@@ -36,11 +36,11 @@ func Test_P12Encrypt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	SM2P12Encrypt(x, "123", privKey, "test.p12") //根据证书与私钥生成带密码的p12证书
+	SM2P12Encrypt(x, "123", privKey, "test.p12") // 根据证书与私钥生成带密码的p12证书
 
 }
 func Test_P12Dncrypt(t *testing.T) {
-	certificate, priv, err := SM2P12Decrypt("test.p12", "123") //根据密码读取P12证书
+	certificate, priv, err := SM2P12Decrypt("test.p12", "123") // 根据密码读取P12证书
 	if err != nil {
 		t.Fatal(err)
 	}

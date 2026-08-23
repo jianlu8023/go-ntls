@@ -40,9 +40,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tjfoc/gmsm/sm2"
+	"github.com/jianlu8023/go-ntls/sm2"
 
-	"github.com/tjfoc/gmsm/sm3"
+	"github.com/jianlu8023/go-ntls/sm3"
 	"golang.org/x/crypto/ripemd160"
 	"golang.org/x/crypto/sha3"
 )
@@ -2382,7 +2382,7 @@ func (c *Certificate) ToX509Certificate() *x509.Certificate {
 
 		UnhandledCriticalExtensions: c.UnhandledCriticalExtensions,
 
-		//ExtKeyUsage:	[]x509.ExtKeyUsage(c.ExtKeyUsage) ,
+		// ExtKeyUsage:	[]x509.ExtKeyUsage(c.ExtKeyUsage) ,
 		UnknownExtKeyUsage: c.UnknownExtKeyUsage,
 
 		BasicConstraintsValid: c.BasicConstraintsValid,

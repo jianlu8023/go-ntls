@@ -17,8 +17,8 @@ import (
 	"io"
 	"sync/atomic"
 
-	"github.com/tjfoc/gmsm/sm2"
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/sm2"
+	"github.com/jianlu8023/go-ntls/x509"
 )
 
 // serverHandshakeStateGM contains details of a server handshake in progress.
@@ -345,7 +345,7 @@ func (hs *serverHandshakeStateGM) doFullHandshake() error {
 	}
 
 	certMsg := new(certificateMsg)
-	//certMsg.certificates = hs.cert.Certificate
+	// certMsg.certificates = hs.cert.Certificate
 	for i := 0; i < len(hs.cert); i++ {
 		certMsg.certificates = append(certMsg.certificates, hs.cert[i].Certificate...)
 	}
@@ -384,10 +384,10 @@ func (hs *serverHandshakeStateGM) doFullHandshake() error {
 			byte(certTypeRSASign),
 			byte(certTypeECDSASign),
 		}
-		//if c.vers >= VersionTLS12 {
+		// if c.vers >= VersionTLS12 {
 		//	certReq.hasSignatureAndHash = true
 		//	certReq.supportedSignatureAlgorithms = supportedSignatureAlgorithms
-		//}
+		// }
 
 		// An empty list of certificateAuthorities signals to
 		// the client that it may send any certificate in response
@@ -722,14 +722,14 @@ func (hs *serverHandshakeStateGM) clientHelloInfo() *ClientHelloInfo {
 	// GM握手实现只需要支持 GMSSL版本就可以
 	supportedVersions := []uint16{VersionGMSSL}
 
-	//var supportedVersions []uint16
-	//if hs.clientHello.vers > VersionTLS12 {
+	// var supportedVersions []uint16
+	// if hs.clientHello.vers > VersionTLS12 {
 	//	supportedVersions = suppVersArray[:]
-	//} else if hs.clientHello.vers >= VersionSSL30 {
+	// } else if hs.clientHello.vers >= VersionSSL30 {
 	//	supportedVersions = suppVersArray[VersionTLS12-hs.clientHello.vers:]
-	//}else{
+	// }else{
 	//
-	//}
+	// }
 
 	hs.cachedClientHelloInfo = &ClientHelloInfo{
 		CipherSuites:      hs.clientHello.cipherSuites,

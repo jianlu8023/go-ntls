@@ -3,14 +3,14 @@ package websvr
 import (
 	"crypto/tls"
 	"fmt"
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/x509"
 	"io/ioutil"
 	"log"
 	"net/http"
 	"testing"
 	"time"
 
-	"github.com/tjfoc/gmsm/gmtls"
+	"github.com/jianlu8023/go-ntls/gmtls"
 )
 
 const (
@@ -27,10 +27,10 @@ const (
 )
 
 func ServerRun() {
-	//config, err := loadRsaConfig()
-	//config, err := loadSM2Config()
+	// config, err := loadRsaConfig()
+	// config, err := loadSM2Config()
 	config, err := loadAutoSwitchConfig()
-	//config, err:=loadAutoSwitchConfigClientAuth()
+	// config, err:=loadAutoSwitchConfigClientAuth()
 	if err != nil {
 		panic(err)
 	}

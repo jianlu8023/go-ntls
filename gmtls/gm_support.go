@@ -15,10 +15,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tjfoc/gmsm/sm2"
-	"github.com/tjfoc/gmsm/sm3"
-	"github.com/tjfoc/gmsm/sm4"
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/sm2"
+	"github.com/jianlu8023/go-ntls/sm3"
+	"github.com/jianlu8023/go-ntls/sm4"
+	"github.com/jianlu8023/go-ntls/x509"
 )
 
 const VersionGMSSL = 0x0101 // GM/T 0024-2014
@@ -102,7 +102,7 @@ func getCAs() []*x509.Certificate {
 // A list of cipher suite IDs that are, or have been, implemented by this
 // package.
 const (
-	//GM crypto suites ID  Taken from GM/T 0024-2014
+	// GM crypto suites ID  Taken from GM/T 0024-2014
 	GMTLS_ECDHE_SM2_WITH_SM1_SM3 uint16 = 0xe001
 	GMTLS_SM2_WITH_SM1_SM3       uint16 = 0xe003
 	GMTLS_IBSDH_WITH_SM1_SM3     uint16 = 0xe005
@@ -274,8 +274,8 @@ func LoadGMX509KeyPair(certFile, keyFile string) (Certificate, error) {
 	return GMX509KeyPairsSingle(certPEMBlock, keyPEMBlock)
 }
 
-////load sign/enc certs and sign/enc privatekey from one single file respectively
-//func LoadGMX509KeyPairs2(certFile, keyFile string) (Certificate, error) {
+// //load sign/enc certs and sign/enc privatekey from one single file respectively
+// func LoadGMX509KeyPairs2(certFile, keyFile string) (Certificate, error) {
 //	certPEMBlock, err := ioutil.ReadFile(certFile)
 //	if err != nil {
 //		return Certificate{}, err
@@ -294,7 +294,7 @@ func LoadGMX509KeyPair(certFile, keyFile string) (Certificate, error) {
 //	}
 //
 //	return GMX509KeyPairs(certPEMBlock, keyPEMBlock, encCertPEMBlock, encKeyPEMBlock)
-//}
+// }
 
 func getCert(certPEMBlock []byte) ([][]byte, error) {
 
@@ -432,12 +432,12 @@ func GMX509KeyPairsSingle(certPEMBlock, keyPEMBlock []byte) (Certificate, error)
 		return certificate, errors.New("tls: failed to parse certificate")
 	}
 
-	//if cert is not for GM, use default X509KeyPair
+	// if cert is not for GM, use default X509KeyPair
 	if checkCert.PublicKeyAlgorithm != x509.SM2 {
 		return X509KeyPair(certPEMBlock, keyPEMBlock)
 	}
 
-	certificate.Certificate = append(certificate.Certificate, certs[0]) //this is for sign and env
+	certificate.Certificate = append(certificate.Certificate, certs[0]) // this is for sign and env
 
 	keyDERBlock, err := getKey(keyPEMBlock)
 	if err != nil {

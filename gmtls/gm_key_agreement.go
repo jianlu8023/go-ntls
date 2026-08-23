@@ -14,16 +14,16 @@ import (
 	"io"
 	"math/big"
 
-	"github.com/tjfoc/gmsm/sm2"
-	"github.com/tjfoc/gmsm/x509"
+	"github.com/jianlu8023/go-ntls/sm2"
+	"github.com/jianlu8023/go-ntls/x509"
 
 	"golang.org/x/crypto/curve25519"
 )
 
-//// hashForServerKeyExchange hashes the given slices and returns their digest
-//// using the given hash function (for >= TLS 1.2) or using a default based on
-//// the sigType (for earlier TLS versions).
-//func hashForServerKeyExchange(sigType uint8, hashFunc crypto.Hash, version uint16, slices ...[]byte) ([]byte, error) {
+// // hashForServerKeyExchange hashes the given slices and returns their digest
+// // using the given hash function (for >= TLS 1.2) or using a default based on
+// // the sigType (for earlier TLS versions).
+// func hashForServerKeyExchange(sigType uint8, hashFunc crypto.Hash, version uint16, slices ...[]byte) ([]byte, error) {
 //	if version >= VersionTLS12 {
 //		h := hashFunc.New()
 //		for _, slice := range slices {
@@ -36,9 +36,9 @@ import (
 //		return sha1Hash(slices), nil
 //	}
 //	return md5SHA1Hash(slices), nil
-//}
+// }
 //
-//func curveForCurveID(id CurveID) (elliptic.Curve, bool) {
+// func curveForCurveID(id CurveID) (elliptic.Curve, bool) {
 //	switch id {
 //	case CurveP256:
 //		return elliptic.P256(), true
@@ -50,7 +50,7 @@ import (
 //		return nil, false
 //	}
 //
-//}
+// }
 
 // ecdheKeyAgreementGM implements a TLS key agreement where the server
 // generates an ephemeral SM2 public/private key pair and signs it. The
@@ -73,7 +73,7 @@ func (ka *ecdheKeyAgreementGM) generateServerKeyExchange(config *Config, signCer
 	panic("")
 	//	preferredCurves := config.curvePreferences()
 	//
-	//NextCandidate:
+	// NextCandidate:
 	//	for _, candidate := range preferredCurves {
 	//		for _, c := range clientHello.supportedCurves {
 	//			if candidate == c {
@@ -223,7 +223,7 @@ func (ka *ecdheKeyAgreementGM) processServerKeyExchange(config *Config, clientHe
 		return errServerKeyExchange
 	}
 
-	//according to GMT0024, we don't care about
+	// according to GMT0024, we don't care about
 	curve := sm2.P256Sm2()
 	ka.x, ka.y = elliptic.Unmarshal(curve, publicKey) // Unmarshal also checks whether the given point is on the curve
 	if ka.x == nil {
@@ -305,14 +305,14 @@ type eccKeyAgreementGM struct {
 	// NIST curves is being used.
 	x, y *big.Int
 
-	//cert for encipher referred to GMT0024
+	// cert for encipher referred to GMT0024
 	encipherCert *x509.Certificate
 }
 
 func (ka *eccKeyAgreementGM) generateServerKeyExchange(config *Config, signCert, cipherCert *Certificate,
 	clientHello *clientHelloMsg, hello *serverHelloMsg) (*serverKeyExchangeMsg, error) {
 	// mod by syl only one cert
-	//digest := ka.hashForServerKeyExchange(clientHello.random, hello.random, cert.Certificate[1])
+	// digest := ka.hashForServerKeyExchange(clientHello.random, hello.random, cert.Certificate[1])
 	digest := ka.hashForServerKeyExchange(clientHello.random, hello.random, cipherCert.Certificate[0])
 
 	priv, ok := signCert.PrivateKey.(crypto.Signer)
@@ -364,7 +364,7 @@ func (ka *eccKeyAgreementGM) processClientKeyExchange(config *Config, cert *Cert
 		return nil, errClientKeyExchange
 	}
 
-	//we do not examine the version here according to openssl practice
+	// we do not examine the version here according to openssl practice
 	return plain, nil
 }
 
@@ -377,11 +377,11 @@ func (ka *eccKeyAgreementGM) processServerKeyExchange(config *Config, clientHell
 		return errServerKeyExchange
 	}
 	sig := skx.key[2:]
-	//sig := skx.key[:]
+	// sig := skx.key[:]
 
 	digest := ka.hashForServerKeyExchange(clientHello.random, serverHello.random, ka.encipherCert.Raw)
 
-	//verify
+	// verify
 	pubKey, _ := cert.PublicKey.(*ecdsa.PublicKey)
 	if pubKey.Curve != sm2.P256Sm2() {
 		return errors.New("tls: sm2 signing requires a sm2 public key")

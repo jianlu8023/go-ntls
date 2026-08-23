@@ -3,13 +3,13 @@ syntax = "proto3";
 package echo;
 
 service Echo{
-    rpc Echo(EchoRequest) returns (EchoResponse){}
+  rpc Echo(EchoRequest) returns (EchoResponse){}
 }
 
 message EchoRequest{
-    string req = 1;
+  string req = 1;
 }
 
 message EchoResponse{
-    string result = 1;
+  string result = 1;
 }
