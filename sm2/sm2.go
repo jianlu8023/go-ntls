@@ -31,12 +31,12 @@ import (
 	"encoding/asn1"
 	"encoding/binary"
 	"errors"
+	"github.com/jianlu8023/go-ntls/sm3"
 	"io"
 	"math/big"
 	"sync"
 
 	gmsm2 "github.com/emmansun/gmsm/sm2"
-	
 )
 
 var (
